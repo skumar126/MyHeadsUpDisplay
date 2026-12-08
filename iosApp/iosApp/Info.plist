@@ -4,5 +4,9 @@
 <dict>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Your GPS speed and heading are shown on the heads-up display.</string>
+	<key>NSLocationUsageDescription</key>
+	<string>Your GPS speed and heading are shown on the heads-up display.</string>
 </dict>
 </plist>

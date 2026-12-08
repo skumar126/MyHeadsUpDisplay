@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HeadsUpDisplay — instrument cluster preview</title>
+<style>
+  :root {
+    --cyan: #22D3EE;
+    --track: #1C4B56;
+    --tick: #3A5560;
+    --text: #F2F7F4;
+    --muted: #8A9A94;
+    --needle: #FFB300;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 38px 28px 60px;
+    background: #05070a;
+    color: #cfd8d3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  h1 { font-size: 20px; font-weight: 700; color: #fff; margin: 0 0 6px; }
+  .sub { color: #7d8b84; font-size: 13px; margin: 0 0 30px; max-width: 1000px; line-height: 1.55; }
+  .sub code { color: #d9ffe9; background: #16211b; padding: 1px 5px; border-radius: 4px; }
+  .gallery { display: flex; flex-direction: column; gap: 34px; }
+  .item { display: flex; flex-direction: column; gap: 10px; }
+  .caption { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #8fa39a; }
+  .caption b { color: var(--cyan); font-weight: 600; }
+  .badge {
+    display: inline-block; font-size: 10px; letter-spacing: .08em;
+    padding: 2px 7px; border-radius: 999px; margin-left: 8px; vertical-align: 2px;
+  }
+  .badge.warn { background: #3a2c12; color: #ffd07c; }
+
+  /* device: iPhone-class landscape point size */
+  .device {
+    position: relative; width: 844px; height: 390px;
+    background: #000; border-radius: 22px; overflow: hidden;
+    box-shadow: 0 22px 60px rgba(0,0,0,.65), 0 0 0 8px #1b1f24, 0 0 0 9px #2c3238;
+  }
+  .mirrored .screen { transform: scaleX(-1); }
+  .screen { position: absolute; inset: 0; padding: 0 44px; }
+  .content {
+    height: 100%; padding: 12px 16px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+
+  .cluster { flex: 1; display: flex; align-items: center; min-height: 0; }
+  .zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .zone.center { flex: 1.15; }
+
+  .gauge { position: relative; width: 212px; height: 212px; }
+  .gauge svg { width: 100%; height: 100%; display: block; }
+  .speed {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 60px; font-weight: 700; letter-spacing: 2px;
+    color: var(--cyan);
+  }
+  .unit { margin-top: 2px; font-size: 16px; font-weight: 500; color: var(--text); }
+
+  .clock { font-size: 60px; font-weight: 300; letter-spacing: 1px; line-height: 1; color: var(--text); }
+  .date { margin-top: 6px; font-size: 12px; font-weight: 500; letter-spacing: 4px; color: var(--muted); }
+
+  .compass { width: 200px; height: 200px; }
+  .compass svg { width: 100%; height: 100%; display: block; }
+  .heading { margin-top: 2px; font-size: 22px; font-weight: 700; color: var(--text); }
+
+  .footer { display: flex; align-items: center; gap: 8px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--cyan); }
+  .status { font-size: 14px; color: var(--muted); }
+  .platform { margin-left: auto; font-size: 10px; letter-spacing: 1px; color: rgba(138,154,148,.65); }
+
+  .controls { display: flex; gap: 24px; align-items: center; }
+  .control { flex: 1; display: flex; align-items: center; justify-content: space-between; }
+  .control > span { font-size: 14px; font-weight: 500; color: var(--text); }
+
+  .switch {
+    width: 52px; height: 32px; border-radius: 16px; position: relative;
+    background: #36343B; outline: 2px solid #938F99; outline-offset: -2px;
+    flex: 0 0 auto;
+  }
+  .switch .thumb {
+    position: absolute; top: 50%; left: 5px; width: 16px; height: 16px;
+    border-radius: 50%; background: #938F99; transform: translateY(-50%);
+  }
+  .switch.on { background: var(--cyan); outline: none; }
+  .switch.on .thumb { width: 24px; height: 24px; left: auto; right: 4px; background: #000; }
+
+  .pills {
+    display: flex; gap: 2px; padding: 2px;
+    border: 1px solid #3A4A44; border-radius: 999px;
+  }
+  .pill { padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; color: #B9C7C2; }
+  .pill.sel { background: var(--cyan); color: #000; }
+
+  .notch {
+    position: absolute; top: 50%; left: 0; width: 10px; height: 120px;
+    background: #05070a; border-radius: 0 8px 8px 0; transform: translateY(-50%);
+  }
+
+  .hint { max-width: 1000px; margin-top: 38px; font-size: 13px; color: #94a39b; line-height: 1.65; }
+  .hint code { color: #d9ffe9; background: #16211b; padding: 1px 5px; border-radius: 4px; }
+</style>
+</head>
+<body>
+  <h1>HeadsUpDisplay — instrument cluster</h1>
+  <p class="sub">
+    Recreated from the updated <code>HeadsUpDisplay.kt</code> / <code>App.kt</code>: a 270° cyan speed arc with a
+    three-digit readout, a live clock with date, an orange-needle compass, and a units selector for
+    <code>km/h</code> vs <code>mph</code>. On device the speed and heading come from GPS — the values here are
+    only sample readings (63 km/h ≈ 39 mph, heading 345°), with mirroring off in the first two mockups.
+  </p>
+
+  <div class="gallery" id="gallery"></div>
+
+  <div class="hint">
+    <strong>How the code matches this:</strong> the gauge is a Compose <code>Canvas</code> drawing a
+    <code>Stroke</code> arc (<code>startAngle = 135°</code>, <code>sweepAngle = 270°</code>) with a proportional cyan
+    progress arc. The compass ticks every 15°, highlights cardinals, and rotates a triangle needle by
+    <code>headingDegrees</code>. The centre clock comes from a new <code>expect/actual currentClockText()</code>.
+    The unit selector flips the readout between <code>SpeedUnit.KILOMETERS_PER_HOUR</code> and
+    <code>SpeedUnit.MILES_PER_HOUR</code>.
+  </div>
+
+<script>
+  function gaugeSvg(progress) {
+    const r = 94, cx = 100, cy = 100, start = 135, sweep = 270;
+    const pt = (deg) => {
+      const a = deg * Math.PI / 180;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    };
+    const [sx, sy] = pt(start);
+    const [ex, ey] = pt(start + sweep);
+    const d = `M ${sx.toFixed(2)} ${sy.toFixed(2)} A ${r} ${r} 0 1 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+    return `
+      <svg viewBox="0 0 200 200">
+        <path d="${d}" fill="none" stroke="#1C4B56" stroke-width="4" stroke-linecap="round"/>
+        ${progress > 0 ? `<path d="${d}" fill="none" stroke="#22D3EE" stroke-width="4"
+            stroke-linecap="round" pathLength="100"
+            stroke-dasharray="${(progress * 100).toFixed(1)} 100"/>` : ""}
+      </svg>`;
+  }
+
+  function compassSvg(heading) {
+    const cx = 100, cy = 100, R = 88;
+    let ticks = "";
+    for (let i = 0; i < 24; i++) {
+      const a = i * 15 * Math.PI / 180;
+      const cardinal = i % 6 === 0;
+      const outer = R - 2;
+      const inner = outer - (cardinal ? 16 : 9);
+      const x1 = cx + outer * Math.cos(a), y1 = cy + outer * Math.sin(a);
+      const x2 = cx + inner * Math.cos(a), y2 = cy + inner * Math.sin(a);
+      ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
+        stroke="${cardinal ? "#22D3EE" : "#3A5560"}" stroke-width="${cardinal ? 3.5 : 1.8}"
+        stroke-linecap="round"/>`;
+    }
+    return `
+      <svg viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="88" fill="none" stroke="#1C4B56" stroke-width="2"/>
+        ${ticks}
+        <g transform="rotate(${heading} 100 100)">
+          <path d="M 100 34 L 92 100 L 108 100 Z" fill="#FFB300"/>
+        </g>
+        <circle cx="100" cy="100" r="5" fill="#22D3EE"/>
+        <g fill="#F2F7F4" font-family="-apple-system, Roboto, sans-serif" font-size="12" font-weight="600"
+           text-anchor="middle" dominant-baseline="central">
+          <text x="100" y="44">N</text>
+          <text x="100" y="156">S</text>
+          <text x="156" y="100">E</text>
+          <text x="44" y="100">W</text>
+        </g>
+      </svg>`;
+  }
+
+  function cluster(cfg) {
+    return `
+      <div class="cluster">
+        <div class="zone">
+          <div class="gauge">
+            ${gaugeSvg(cfg.progress)}
+            <div class="speed">${cfg.speed}</div>
+          </div>
+          <div class="unit">${cfg.unit}</div>
+        </div>
+        <div class="zone center">
+          <div class="clock">${cfg.time}</div>
+          <div class="date">${cfg.date}</div>
+        </div>
+        <div class="zone">
+          <div class="compass">${compassSvg(cfg.heading)}</div>
+          <div class="heading">${cfg.heading}°&nbsp;&nbsp;${cfg.cardinal}</div>
+        </div>
+      </div>`;
+  }
+
+  function switchEl(on) {
+    return `<span class="switch ${on ? "on" : ""}"><span class="thumb"></span></span>`;
+  }
+
+  function device(cfg) {
+    return `
+      <div class="device ${cfg.mirror ? "mirrored" : ""}">
+        <div class="screen">
+          <div class="content">
+            ${cluster(cfg)}
+            <div class="footer">
+              <span class="dot"></span>
+              <span class="status">GPS ready</span>
+              <span class="platform">${cfg.platform}</span>
+            </div>
+            <div class="controls">
+              <div class="control"><span>HUD overlay</span>${switchEl(true)}</div>
+              <div class="control"><span>Mirror for reflection</span>${switchEl(cfg.mirror)}</div>
+              <div class="control">
+                <span>Units</span>
+                <span class="pills">
+                  <span class="pill ${cfg.unit === "km/h" ? "sel" : ""}">km/h</span>
+                  <span class="pill ${cfg.unit === "mph" ? "sel" : ""}">mph</span>
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="notch"></div>
+      </div>`;
+  }
+
+  const base = {
+    time: "00:33", date: "TUE, 08 DEC", heading: 345, cardinal: "N",
+    progress: 63 / 130, speed: "063", unit: "km/h", platform: "ANDROID 34", mirror: false,
+  };
+
+  const items = [
+    { caption: `km/h · <b>mirror off</b>`, cfg: { ...base } },
+    { caption: `mph · <b>mirror off</b> · 63 km/h ≈ 39 mph`, cfg: { ...base, speed: "039", unit: "mph", platform: "IOS 18.2" } },
+    { caption: `default · <b>mirror on</b> <span class="badge warn">text is backwards</span>`, cfg: { ...base, mirror: true } },
+  ];
+
+  document.getElementById("gallery").innerHTML = items.map(item => `
+    <div class="item">
+      <div class="caption">${item.caption}</div>
+      ${device(item.cfg)}
+    </div>
+  `).join("");
+</script>
+</body>
+</html>
