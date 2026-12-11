@@ -40,10 +40,31 @@ import kotlin.math.cos
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
+private const val KILOMETERS_PER_MILE = 1.609344f
+private const val GAUGE_MAX_SPEED_KMH = 200f
+
 /** Unit used to display the current speed. */
 enum class SpeedUnit(val suffix: String) {
     KILOMETERS_PER_HOUR("km/h"),
-    MILES_PER_HOUR("mph"),
+    MILES_PER_HOUR("mph");
+
+    /** Converts a speed in km/h into this unit's numeric value. */
+    fun fromKmh(speedKmh: Float): Float = when (this) {
+        KILOMETERS_PER_HOUR -> speedKmh
+        MILES_PER_HOUR -> speedKmh / KILOMETERS_PER_MILE
+    }
+
+    /** Speed shown in this unit, rounded for the three-digit readout. */
+    fun displaySpeed(speedKmh: Int): Int = fromKmh(speedKmh.toFloat()).roundToInt()
+
+    /** Fraction of the gauge arc to fill for [speedKmh]. */
+    fun gaugeProgress(speedKmh: Int): Float {
+        val speed = fromKmh(speedKmh.toFloat())
+        // Full scale is defined once in km/h, then expressed in the selected
+        // unit so the arc and readout stay consistent when units change.
+        val fullScale = fromKmh(GAUGE_MAX_SPEED_KMH)
+        return (speed / fullScale).coerceIn(0f, 1f)
+    }
 }
 
 data class HudState(
@@ -53,15 +74,15 @@ data class HudState(
     val unit: SpeedUnit = SpeedUnit.KILOMETERS_PER_HOUR,
 )
 
-// Palette sampled from the instrument-cluster reference.
+// High-contrast palette tuned for reflected HUD readability.
 private val HudBg = Color.Black
-private val Cyan = Color(0xFF22D3EE)
-private val GaugeTrack = Color(0xFF1C4B56)
-private val TickDim = Color(0xFF3A5560)
-private val TextPrimary = Color(0xFFF2F7F4)
-private val TextMuted = Color(0xFF8A9A94)
-private val NeedleYellow = Color(0xFFFFB300)
-private val StatusPaused = Color(0xFFFFB74D)
+private val Cyan = Color(0xFF40E8FF)
+private val GaugeTrack = Color(0xFF2A6472)
+private val TickDim = Color(0xFF78929C)
+private val TextPrimary = Color(0xFFFFFFFF)
+private val TextMuted = Color(0xFFCDD9D4)
+private val NeedleYellow = Color(0xFFFFC107)
+private val StatusPaused = Color(0xFFFFC46B)
 
 private val CardinalPoints = listOf("N", "NE", "E", "SE", "S", "SW", "W", "NW")
 
@@ -111,16 +132,12 @@ fun HeadsUpDisplay(
 
 @Composable
 private fun SpeedGauge(state: HudState) {
-    val displaySpeed = when (state.unit) {
-        SpeedUnit.KILOMETERS_PER_HOUR -> state.speedKmh
-        SpeedUnit.MILES_PER_HOUR -> (state.speedKmh * 0.621371f).roundToInt()
-    }
-    // Full scale for the arc; real GPS speed can exceed the old simulated range.
-    val progress = (state.speedKmh / 200f).coerceIn(0f, 1f)
+    val displaySpeed = state.unit.displaySpeed(state.speedKmh)
+    val progress = state.unit.gaugeProgress(state.speedKmh)
 
     BoxWithConstraints(contentAlignment = Alignment.Center) {
-        val diameter = minOf(maxWidth * 0.96f, maxHeight * 0.80f)
-        val strokeWidth = (diameter.value * 0.02f).coerceIn(2.5f, 6f).dp
+        val diameter = minOf(maxWidth * 0.98f, maxHeight * 0.84f)
+        val strokeWidth = (diameter.value * 0.022f).coerceIn(4f, 7f).dp
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(diameter), contentAlignment = Alignment.Center) {
@@ -152,19 +169,19 @@ private fun SpeedGauge(state: HudState) {
                 }
                 Text(
                     text = displaySpeed.toString().padStart(3, '0'),
-                    color = Cyan,
-                    fontSize = (diameter.value * 0.285f).sp,
-                    fontWeight = FontWeight.Bold,
+                    color = TextPrimary,
+                    fontSize = (diameter.value * 0.30f).sp,
+                    fontWeight = FontWeight.ExtraBold,
                     fontFamily = FontFamily.SansSerif,
-                    letterSpacing = (diameter.value * 0.012f).sp,
+                    letterSpacing = (diameter.value * 0.01f).sp,
                     textAlign = TextAlign.Center,
                 )
             }
             Text(
                 text = state.unit.suffix,
                 color = TextPrimary,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(top = 2.dp),
             )
         }
@@ -179,17 +196,17 @@ private fun ClockBlock(clock: HudClock) {
         Text(
             text = clock.time,
             color = TextPrimary,
-            fontSize = 60.sp,
-            fontWeight = FontWeight.Light,
+            fontSize = 62.sp,
+            fontWeight = FontWeight.SemiBold,
             letterSpacing = 1.sp,
         )
         Spacer(Modifier.size(6.dp))
         Text(
             text = clock.date,
             color = TextMuted,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            letterSpacing = 4.sp,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 3.sp,
         )
     }
 }
@@ -202,7 +219,7 @@ private fun Compass(headingDegrees: Int) {
     val cardinal = CardinalPoints[((heading + 22) / 45) % 8]
 
     BoxWithConstraints(contentAlignment = Alignment.Center) {
-        val diameter = minOf(maxWidth * 0.96f, maxHeight * 0.78f)
+        val diameter = minOf(maxWidth * 0.98f, maxHeight * 0.82f)
 
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(Modifier.size(diameter)) {
@@ -214,19 +231,19 @@ private fun Compass(headingDegrees: Int) {
                         color = GaugeTrack,
                         radius = radius,
                         center = center,
-                        style = Stroke(width = 2.dp.toPx()),
+                        style = Stroke(width = 2.5.dp.toPx()),
                     )
 
                     // 24 ticks, 15 degrees apart; the cardinals are cyan and longer.
                     for (index in 0 until 24) {
                         val isCardinal = index % 6 == 0
                         val outer = radius - 2.dp.toPx()
-                        val inner = radius - (if (isCardinal) 16.dp else 9.dp).toPx()
+                        val inner = radius - (if (isCardinal) 18.dp else 11.dp).toPx()
                         drawLine(
                             color = if (isCardinal) Cyan else TickDim,
                             start = pointOnCircle(center, outer, index * 15f),
                             end = pointOnCircle(center, inner, index * 15f),
-                            strokeWidth = (if (isCardinal) 3.5f else 1.8f).dp.toPx(),
+                            strokeWidth = (if (isCardinal) 4.5f else 2.5f).dp.toPx(),
                             cap = StrokeCap.Round,
                         )
                     }
@@ -243,7 +260,7 @@ private fun Compass(headingDegrees: Int) {
                         drawPath(path, color = NeedleYellow)
                     }
 
-                    drawCircle(color = Cyan, radius = 4.dp.toPx(), center = center)
+                    drawCircle(color = Cyan, radius = 5.dp.toPx(), center = center)
                 }
 
                 val edge = diameter * 0.13f
@@ -256,7 +273,7 @@ private fun Compass(headingDegrees: Int) {
             Text(
                 text = "${heading}°  $cardinal",
                 color = TextPrimary,
-                fontSize = 22.sp,
+                fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = 2.dp),
             )
@@ -269,8 +286,8 @@ private fun CardinalLabel(text: String, modifier: Modifier) {
     Text(
         text = text,
         color = TextPrimary,
-        fontSize = 13.sp,
-        fontWeight = FontWeight.SemiBold,
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold,
         modifier = modifier,
     )
 }

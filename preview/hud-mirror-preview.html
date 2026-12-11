@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>HUD — mirror reflection preview</title>
+<style>
+  :root {
+    --cyan: #40E8FF;
+    --track: #2A6472;
+    --tick: #78929C;
+    --text: #FFFFFF;
+    --muted: #CDD9D4;
+    --needle: #FFC107;
+    --ok: #4ADE80;
+    --bad: #FB7185;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    padding: 30px 28px 60px;
+    background: #05070a;
+    color: #cfd8d3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  h1 { font-size: 21px; font-weight: 700; color: #fff; margin: 0 0 6px; }
+  .sub { color: #93a39b; font-size: 13px; margin: 0 0 28px; max-width: 1120px; line-height: 1.6; }
+  .sub code { color: #d9ffe9; background: #16211b; padding: 1px 5px; border-radius: 4px; }
+  .scenario { margin-bottom: 36px; }
+  .scenario-head {
+    display: flex; align-items: center; gap: 10px; margin-bottom: 10px;
+    font-size: 12px; letter-spacing: .09em; text-transform: uppercase; color: #9fb2a8;
+  }
+  .scenario-head b { color: #fff; font-weight: 600; letter-spacing: .04em; }
+  .badge {
+    font-size: 10px; letter-spacing: .08em; text-transform: uppercase;
+    padding: 3px 8px; border-radius: 999px; font-weight: 700;
+  }
+  .badge.ok { background: #123524; color: var(--ok); }
+  .badge.bad { background: #3a1a22; color: var(--bad); }
+  .pair { display: flex; gap: 24px; align-items: flex-start; flex-wrap: wrap; }
+  .panel { display: flex; flex-direction: column; gap: 7px; }
+  .panel-label {
+    font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: #7f938a;
+  }
+  .device {
+    position: relative; width: 560px; height: 259px;
+    background: #000; border-radius: 18px; overflow: hidden;
+    box-shadow: 0 18px 50px rgba(0,0,0,.62), 0 0 0 7px #171b20, 0 0 0 8px #2c3238;
+  }
+  .device.mirror {
+    box-shadow: 0 18px 50px rgba(0,0,0,.62), 0 0 0 7px #8d9aa3, 0 0 0 8px #c8d2d8;
+  }
+  .device.mirror::after {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: linear-gradient(125deg, rgba(255,255,255,.08), transparent 36%, transparent 64%, rgba(255,255,255,.05));
+  }
+
+  .hud {
+    position: absolute; inset: 0; padding: 13px 20px;
+    display: flex; flex-direction: column; gap: 6px;
+    transform-origin: center center;
+  }
+  .hud.flip-mirror { transform: scaleX(-1) rotate(180deg); }
+  .hud.mirror-only { transform: scaleX(-1); }
+  .hud.rotate-180 { transform: rotate(180deg); }
+  .hud.none { transform: none; }
+
+  .cluster { flex: 1; display: flex; align-items: center; min-height: 0; }
+  .zone { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .zone.center { flex: 1.15; }
+
+  .gauge { position: relative; width: 144px; height: 144px; }
+  .gauge svg { width: 100%; height: 100%; display: block; }
+  .speed {
+    position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+    font-size: 43px; font-weight: 800; letter-spacing: 1px; color: var(--text);
+  }
+  .unit { margin-top: 1px; font-size: 13px; font-weight: 600; color: var(--text); }
+
+  .clock { font-size: 44px; font-weight: 600; letter-spacing: 1px; line-height: 1; color: var(--text); }
+  .date { margin-top: 5px; font-size: 10px; font-weight: 600; letter-spacing: 3px; color: var(--muted); }
+
+  .compass { width: 136px; height: 136px; }
+  .compass svg { width: 100%; height: 100%; display: block; }
+  .heading { margin-top: 1px; font-size: 16px; font-weight: 700; color: var(--text); }
+
+  .footer { display: flex; align-items: center; gap: 6px; }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--cyan); }
+  .status { font-size: 11px; color: var(--muted); }
+  .platform { margin-left: auto; font-size: 9px; letter-spacing: 1px; color: var(--muted); }
+
+  .gear { position: absolute; right: 17px; bottom: 15px; width: 22px; height: 22px; color: var(--text); }
+
+  .explain { max-width: 1100px; margin-top: 6px; font-size: 13px; color: #93a39b; line-height: 1.65; }
+  .explain code { color: #d9ffe9; background: #16211b; padding: 1px 5px; border-radius: 4px; }
+
+  .diagram {
+    max-width: 1120px; margin: 0 0 28px; padding: 14px 18px 10px;
+    background: #0a1014; border: 1px solid #1e2b31; border-radius: 14px;
+  }
+  .diagram svg { width: 100%; max-width: 760px; height: auto; display: block; margin: 0 auto; }
+  .diagram-caption {
+    margin-top: 6px; text-align: center; font-size: 11px; letter-spacing: .07em;
+    text-transform: uppercase; color: #7f938a;
+  }
+</style>
+</head>
+<body>
+  <h1>HUD — mirror reflection preview</h1>
+  <p class="sub">
+    This uses the current HUD colors and layout. “Phone screen” is what the app renders.
+    “Mirror view” shows that screen reflected in a mirror.
+  </p>
+
+  <div class="diagram">
+    <svg viewBox="0 0 760 250" role="img" aria-label="Phone lying flat with a mirror above it">
+      <line x1="55" y1="208" x2="705" y2="208" stroke="#2A6472" stroke-width="2"/>
+      <text x="55" y="232" fill="#78929C" font-size="11" letter-spacing="2">DASHBOARD</text>
+
+      <rect x="325" y="196" width="180" height="12" rx="4" fill="#10171a" stroke="#40E8FF" stroke-width="2"/>
+      <text x="415" y="187" text-anchor="middle" fill="#CDD9D4" font-size="12" letter-spacing="2">PHONE FLAT</text>
+
+      <line x1="350" y1="70" x2="545" y2="132" stroke="#CDD9D4" stroke-width="4" stroke-linecap="round"/>
+      <text x="548" y="60" fill="#CDD9D4" font-size="12" letter-spacing="2">MIRROR ABOVE</text>
+
+      <circle cx="145" cy="142" r="11" fill="none" stroke="#FFC107" stroke-width="2.5"/>
+      <circle cx="145" cy="142" r="3" fill="#FFC107"/>
+      <text x="145" y="118" text-anchor="middle" fill="#CDD9D4" font-size="12" letter-spacing="2">DRIVER EYE</text>
+
+      <path d="M 415 196 L 425 121 L 157 142" stroke="#40E8FF" stroke-width="1.8" stroke-dasharray="6 5" fill="none"/>
+      <path d="M 425 121 L 435 34" stroke="#78929C" stroke-width="1.5" stroke-dasharray="4 4"/>
+      <text x="438" y="28" fill="#78929C" font-size="11" letter-spacing="2">VIRTUAL IMAGE</text>
+    </svg>
+    <div class="diagram-caption">Phone lying flat · mirror / combiner above the phone</div>
+  </div>
+
+  <div id="gallery"></div>
+
+  <div class="explain">
+    <strong>Geometry matters:</strong> a mirror above a flat phone flips the
+    top/bottom axis, so the app’s mirror + 180° transform (a vertical flip) cancels it.
+    A vertical mirror in front of an upright phone flips left/right instead, so the
+    same transform leaves that reflection upside-down. Use the scenario that matches
+    your mount.
+  </div>
+
+<script>
+  function gaugeSvg(progress) {
+    const r = 90, cx = 100, cy = 100, start = 135, sweep = 270;
+    const pt = (deg) => {
+      const a = deg * Math.PI / 180;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+    };
+    const [sx, sy] = pt(start);
+    const [ex, ey] = pt(start + sweep);
+    const d = `M ${sx.toFixed(2)} ${sy.toFixed(2)} A ${r} ${r} 0 1 1 ${ex.toFixed(2)} ${ey.toFixed(2)}`;
+    return `
+      <svg viewBox="0 0 200 200">
+        <path d="${d}" fill="none" stroke="var(--track)" stroke-width="5.5" stroke-linecap="round"/>
+        ${progress > 0 ? `<path d="${d}" fill="none" stroke="var(--cyan)" stroke-width="5.5"
+          stroke-linecap="round" pathLength="100"
+          stroke-dasharray="${(progress * 100).toFixed(1)} 100"/>` : ""}
+      </svg>`;
+  }
+
+  function compassSvg(heading) {
+    const cx = 100, cy = 100, R = 88;
+    let ticks = "";
+    for (let i = 0; i < 24; i++) {
+      const a = i * 15 * Math.PI / 180;
+      const cardinal = i % 6 === 0;
+      const outer = R - 2;
+      const inner = outer - (cardinal ? 18 : 11);
+      const x1 = cx + outer * Math.cos(a), y1 = cy + outer * Math.sin(a);
+      const x2 = cx + inner * Math.cos(a), y2 = cy + inner * Math.sin(a);
+      ticks += `<line x1="${x1.toFixed(1)}" y1="${y1.toFixed(1)}" x2="${x2.toFixed(1)}" y2="${y2.toFixed(1)}"
+        stroke="${cardinal ? "var(--cyan)" : "var(--tick)"}" stroke-width="${cardinal ? 4.5 : 2.5}"
+        stroke-linecap="round"/>`;
+    }
+    return `
+      <svg viewBox="0 0 200 200">
+        <circle cx="100" cy="100" r="88" fill="none" stroke="var(--track)" stroke-width="2.5"/>
+        ${ticks}
+        <g transform="rotate(${heading} 100 100)">
+          <path d="M 100 34 L 92 100 L 108 100 Z" fill="var(--needle)"/>
+        </g>
+        <circle cx="100" cy="100" r="5" fill="var(--cyan)"/>
+        <g fill="var(--text)" font-family="-apple-system, Roboto, sans-serif" font-size="13" font-weight="700"
+           text-anchor="middle" dominant-baseline="central">
+          <text x="100" y="44">N</text>
+          <text x="100" y="156">S</text>
+          <text x="156" y="100">E</text>
+          <text x="44" y="100">W</text>
+        </g>
+      </svg>`;
+  }
+
+  function hud() {
+    return `
+      <div class="cluster">
+        <div class="zone">
+          <div class="gauge">
+            ${gaugeSvg(63 / 200)}
+            <div class="speed">063</div>
+          </div>
+          <div class="unit">km/h</div>
+        </div>
+        <div class="zone center">
+          <div class="clock">00:33</div>
+          <div class="date">TUE, 08 DEC</div>
+        </div>
+        <div class="zone">
+          <div class="compass">${compassSvg(345)}</div>
+          <div class="heading">345°&nbsp;&nbsp;N</div>
+        </div>
+      </div>
+      <div class="footer">
+        <span class="dot"></span>
+        <span class="status">GPS ready</span>
+        <span class="platform">ANDROID 34</span>
+      </div>
+      <svg class="gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="7.5"/>
+        <circle cx="12" cy="12" r="2.6"/>
+        <path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/>
+      </svg>`;
+  }
+
+  function device(kind, transform) {
+    return `
+      <div class="panel">
+        <div class="panel-label">${kind}</div>
+        <div class="device ${kind === "Mirror view" ? "mirror" : ""}">
+          <div class="hud ${transform}">${hud()}</div>
+        </div>
+      </div>`;
+  }
+
+  function scenario(title, badge, badgeClass, phoneTransform, mirrorTransform, explanation) {
+    return `
+      <section class="scenario">
+        <div class="scenario-head">
+          <b>${title}</b>
+          <span class="badge ${badgeClass}">${badge}</span>
+        </div>
+        <div class="pair">
+          ${device("Phone screen", phoneTransform)}
+          ${device("Mirror view", mirrorTransform)}
+        </div>
+        <p class="sub" style="margin:10px 0 0;max-width:1120px">${explanation}</p>
+      </section>`;
+  }
+
+  document.getElementById("gallery").innerHTML = [
+    scenario(
+      "Your setup · phone flat, mirror above",
+      "Readable mirror", "ok",
+      "flip-mirror", "none",
+      "The mirror above the flat phone flips the top/bottom axis. The app already applies mirror + 180°, which is a vertical flip, so it cancels the mirror flip. The reflected HUD should read upright. Keep the phone’s top edge pointing away from you, toward the mirror; rotating the phone 180° in the plane makes the reflected image left-right reversed."
+    ),
+    scenario(
+      "Current app · upright phone",
+      "Upside down in mirror", "bad",
+      "flip-mirror", "rotate-180",
+      "The home screen is mirrored and rotated 180°. The mirror flips it again, so the reflected image ends up rotated 180°."
+    ),
+    scenario(
+      "Recommended · upright phone",
+      "Readable mirror", "ok",
+      "mirror-only", "none",
+      "Use horizontal mirroring only for an upright phone. The mirror cancels it and the reflected HUD reads normally."
+    ),
+    scenario(
+      "Current app · phone mounted upside-down",
+      "Readable mirror", "ok",
+      "mirror-only", "none",
+      "If the phone is physically upside-down, the app’s mirror + 180° transform is already correct. The phone screen looks mirrored; the mirror shows it upright."
+    ),
+  ].join("");
+</script>
+</body>
+</html>
