@@ -28,6 +28,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,20 +68,45 @@ fun App() {
         var hudMirrored by rememberSaveable { mutableStateOf(true) }
         var useMiles by rememberSaveable { mutableStateOf(false) }
         var showSettings by rememberSaveable { mutableStateOf(false) }
+        var showNavigation by rememberSaveable { mutableStateOf(false) }
         var speedKmh by remember { mutableIntStateOf(0) }
         var headingDegrees by remember { mutableIntStateOf(0) }
         var gpsReading by remember { mutableStateOf(GpsReading(null, null, GpsStatus.SEARCHING)) }
+        var currentPosition by remember { mutableStateOf<GeoPoint?>(null) }
+        var navRoute by remember { mutableStateOf<NavRoute?>(null) }
+        var guidance by remember { mutableStateOf<NavigationGuidance?>(null) }
         var clock by remember { mutableStateOf(currentClockText()) }
         val platformName = remember { getPlatform().name }
         val gpsSource = remember { createGpsSpeedSource() }
+        val routeProgress = remember(navRoute) { navRoute?.let { RouteProgress(it) } }
+        val activeRouteProgress by rememberUpdatedState(routeProgress)
 
         DisposableEffect(gpsSource) {
             gpsSource.start { reading ->
                 reading.speedMetersPerSecond?.let { speedKmh = (it * 3.6).roundToInt() }
                 reading.headingDegrees?.let { headingDegrees = it.roundToInt() }
+                reading.latitude?.let { latitude ->
+                    reading.longitude?.let { longitude ->
+                        val position = GeoPoint(latitude, longitude)
+                        currentPosition = position
+                        activeRouteProgress?.let { guidance = it.update(position) }
+                    }
+                }
                 gpsReading = reading
             }
             onDispose { gpsSource.stop() }
+        }
+
+        // Give the HUD something to show as soon as a route is planned, before
+        // the next GPS fix arrives.
+        LaunchedEffect(navRoute) {
+            val route = navRoute
+            guidance = if (route == null) {
+                null
+            } else {
+                val start = currentPosition ?: route.geometry.firstOrNull()
+                start?.let { RouteProgress(route).update(it) }
+            }
         }
 
         LaunchedEffect(Unit) {
@@ -109,6 +135,20 @@ fun App() {
                 useMiles = useMiles,
                 onUseMilesChange = { useMiles = it },
                 onBack = { showSettings = false },
+            )
+        } else if (showNavigation) {
+            NavigationScreen(
+                origin = currentPosition,
+                activeRoute = navRoute,
+                onStartRoute = { route ->
+                    navRoute = route
+                    showNavigation = false
+                },
+                onEndRoute = {
+                    navRoute = null
+                    guidance = null
+                },
+                onBack = { showNavigation = false },
             )
         } else {
             Box(
@@ -139,14 +179,19 @@ fun App() {
                             unit = if (useMiles) SpeedUnit.MILES_PER_HOUR else SpeedUnit.KILOMETERS_PER_HOUR,
                         ),
                         clock = clock,
+                        guidance = guidance,
                         modifier = Modifier.weight(1f),
                     )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        NavigationButton(
+                            active = navRoute != null,
+                            onClick = { showNavigation = true },
+                        )
                         SettingsButton(onClick = { showSettings = true })
                     }
                 }

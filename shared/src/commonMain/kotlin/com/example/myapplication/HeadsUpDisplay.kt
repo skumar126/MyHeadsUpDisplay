@@ -92,6 +92,7 @@ fun HeadsUpDisplay(
     platformName: String,
     state: HudState,
     clock: HudClock,
+    guidance: NavigationGuidance? = null,
     modifier: Modifier = Modifier,
 ) {
     AnimatedVisibility(
@@ -106,6 +107,11 @@ fun HeadsUpDisplay(
                 .background(HudBg)
                 .padding(horizontal = 24.dp, vertical = 8.dp),
         ) {
+            guidance?.let {
+                NavigationBanner(guidance = it, unit = state.unit)
+                Spacer(Modifier.size(8.dp))
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

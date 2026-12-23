@@ -1,6 +1,7 @@
 package com.example.myapplication
 
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.useContents
 import platform.CoreLocation.CLActivityTypeAutomotiveNavigation
 import platform.CoreLocation.CLAuthorizationStatus
 import platform.CoreLocation.CLLocation
@@ -27,6 +28,8 @@ private class LocationDelegate(
                 speedMetersPerSecond = if (location.speed >= 0.0) location.speed else null,
                 headingDegrees = if (location.course >= 0.0) location.course else null,
                 status = GpsStatus.READY,
+                latitude = location.coordinate.useContents { latitude },
+                longitude = location.coordinate.useContents { longitude },
             ),
         )
     }

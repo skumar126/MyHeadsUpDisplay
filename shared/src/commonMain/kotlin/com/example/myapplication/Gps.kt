@@ -13,6 +13,8 @@ data class GpsReading(
     val speedMetersPerSecond: Double?,
     val headingDegrees: Double?,
     val status: GpsStatus,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 /** Streams location-based speed/heading updates. Callbacks arrive on the main thread. */

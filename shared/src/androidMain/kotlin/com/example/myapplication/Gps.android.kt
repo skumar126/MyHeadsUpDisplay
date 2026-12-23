@@ -16,6 +16,9 @@ fun initAndroidGps(context: Context) {
     appContext = context.applicationContext
 }
 
+/** Application context shared with other Android implementations (geocoding, routing). */
+internal fun androidAppContext(): Context? = appContext
+
 private class AndroidGpsSpeedSource(private val context: Context?) : GpsSpeedSource {
 
     private var locationManager: LocationManager? = null
@@ -30,6 +33,8 @@ private class AndroidGpsSpeedSource(private val context: Context?) : GpsSpeedSou
                     speedMetersPerSecond = speed,
                     headingDegrees = heading,
                     status = GpsStatus.READY,
+                    latitude = location.latitude,
+                    longitude = location.longitude,
                 ),
             )
         }
